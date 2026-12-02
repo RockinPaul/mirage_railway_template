@@ -3,7 +3,7 @@
 [Mirage](https://github.com/strukto-ai/mirage) is a virtual terminal for AI agents: a bash-like
 shell over a virtual filesystem that mounts object storage, databases, message platforms and
 documents as directories, with workspace snapshots and persistent session state. This template runs the
-Mirage daemon (0.0.8) as a token-protected service, so agents anywhere — your laptop, a CI job,
+Mirage daemon (0.1.0) as a token-protected service, so agents anywhere — your laptop, a CI job,
 another Railway service — share one always-on workspace host.
 
 ## About Hosting Mirage
@@ -41,10 +41,9 @@ RAM files need a downloaded snapshot to survive a restart.
 
 ### Implementation Details
 
-One service, `mirage`: `python:3.12-slim` with `mirage-ai` 0.0.8 installed with its storage, data
-and messaging backends and the Monty (Python, pooled worker subprocesses) and QuickJS (JavaScript)
-runtimes; the quickjs-ng
-0.18.0 WASI module pinned by digest. Health check `/v1/health`, which the daemon leaves open for
+One service, `mirage`: `python:3.12-slim` with `mirage-ai` 0.1.0 installed with its storage, data
+and messaging backends and the Monty (Python) and QuickJS (JavaScript) runtimes for `in_process`
+machines; the quickjs-ng 0.18.0 WASI module pinned by digest. Health check `/v1/health`, which the daemon leaves open for
 probes. Volume at `/data` holding the daemon home and its `state/` store. Runs as an
 unprivileged user. The daemon binds loopback and a `socat` relay exposes it dual-stack on the
 service port, so both the public edge and `mirage.railway.internal` reach it.
@@ -55,33 +54,40 @@ from the service's variables. Health, readiness and OAuth protected-resource dis
 The entrypoint refuses to start without a token. Each live workspace also serves HTTP MCP at
 `/v1/workspaces/YOUR-WORKSPACE-ID/mcp` with the same bearer token.
 
-**First run:** install the matching CLI (`pip install mirage-ai==0.0.8`, Python 3.12+),
-point it at the service (`mirage config set url https://YOUR-DOMAIN`,
+**First run:** install the matching CLI (`pip install mirage-ai==0.1.0`, Python 3.12+),
+point it at the service (`export MIRAGE_DAEMON_URL=https://YOUR-DOMAIN` and
 `export MIRAGE_TOKEN=YOUR-MIRAGE-AUTH-TOKEN`), and create a workspace:
 
 ```yaml
+mode: exec
+machines:
+  py:
+    provider: in_process
+    runtime: monty
+  js:
+    provider: in_process
+    runtime: quickjs
 mounts:
   /:
     vfs: ram
-    mode: exec
 ```
 
 Save that as `ws.yaml`, run `mirage workspace create ws.yaml --id demo`, then
-`mirage shell -w demo -c 'echo hi > /hi.txt && cat /hi.txt'`. Mounts now use `vfs`,
-and `shell` replaces the removed execute/jobs APIs. Background commands use `command &`,
-`jobs`, `wait` and `kill` inside the shell. `mode: exec` permits `python` (Monty) and
-`node` (QuickJS); the default runtime list is `monty`, `quickjs`, `workspace`.
+`mirage shell -w demo -c 'echo hi > /hi.txt && cat /hi.txt'`. Since 0.1.0 programs run on the
+machines a workspace declares: the two `in_process` entries above give `python3` (Monty) and
+`node` (QuickJS); without them both answer `command not found`. Background commands use
+`command &`, `jobs`, `wait` and `kill` inside the shell.
 
-Three things to know. **The live registry starts empty after a redeploy**: recreate with the
-same config and id to restore session state (working directory and exported variables).
-Close/recreate and container replacement do not retain RAM files: download them first with
+Three things to know. **After a redeploy the workspaces are listed as stopped**:
+`mirage workspace start demo` restores its config and session state (working directory and
+exported variables), but not RAM files: download them first with
 `mirage workspace snapshot demo demo.tar`, then restore with
-`mirage workspace load demo.tar --id restored`. `workspace close` keeps stored session state;
-`workspace delete` removes it. There is no server-side S3 snapshot store configured for `--key`.
-**Shared-token mode is one operator**, without account isolation. **The shell is virtual**: its
-commands are Mirage's own implementations over the mounts, and `python`/`node` are sandboxed
-interpreters for small scripts, without full CPython or Node.js APIs. And upstream is at 0.0.x with a "preview" badge,
-releasing every two to three weeks, so the pinned version moves.
+`mirage workspace load demo.tar --id restored`. There is no server-side S3 snapshot store
+configured for `--key`. **Shared-token mode is one operator**, without account isolation.
+**The shell is virtual**: its commands are Mirage's own implementations over the mounts, and
+`python3`/`node` are sandboxed interpreters for small scripts, without full CPython or Node.js.
+Upstream is at 0.1.x with a "preview" badge, releasing every two to three weeks, and 0.1.0
+changed the client contract, so keep the CLI on the server's version.
 
 ## Why Deploy Mirage on Railway?
 

@@ -6,7 +6,7 @@
 # version with the mountable backends and the Monty/QuickJS script runtimes.
 FROM python:3.12-slim
 
-ARG MIRAGE_VERSION=0.0.8
+ARG MIRAGE_VERSION=0.1.0
 # Storage, data and messaging backends a workspace can mount, the Python (Monty) and
 # JavaScript (QuickJS) runtimes for `python`/`node` inside the virtual shell, and the
 # secret sources. Deliberately excluded: agent frameworks (the daemon serves agents, it
